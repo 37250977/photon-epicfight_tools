@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Photon 粒子特效编辑器</title>
+<script>
+// Make relative src/href paths resolve correctly whether the page is served
+// with or without a trailing slash, from any folder, or from file://.
+(function() {
+  if (document.querySelector('base')) return;
+  var path = location.pathname.replace(/\\/g, '/');
+  if (!path.endsWith('/')) {
+    var lastSlash = path.lastIndexOf('/');
+    var lastSegment = path.substring(lastSlash + 1);
+    // If the last segment looks like a file (has an extension), strip it;
+    // otherwise it is a directory and needs a trailing slash.
+    if (lastSegment.indexOf('.') >= 0) {
+      path = path.substring(0, lastSlash + 1);
+    } else {
+      path = path + '/';
+    }
+  }
+  var base = document.createElement('base');
+  base.href = path;
+  document.head.appendChild(base);
+})();
+</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#1a1a2e;color:#eee;height:100vh;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh}
+#topBar{background:#16213e;padding:10px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #0f3460}
+#topBar h1{font-size:18px;color:#00d9ff;min-width:180px}
+.btn{padding:7px 16px;border:none;border-radius:5px;cursor:pointer;font-size:12px;transition:all .15s ease;font-weight:500}
+.btn-pri{background:#00d9ff;color:#0a1020}
+.btn-sec{background:#1a2a4a;color:#ccc;border:1px solid #2a3a5a}
+.btn:hover{opacity:.9;transform:translateY(-1px);box-shadow:0 2px 8px rgba(0,217,255,.2)}
+.btn-sm{padding:4px 10px;font-size:11px}
+#mainContent{display:flex;flex:1;overflow:hidden}
+#sidebar{width:360px;background:#16213e;border-right:1px solid #0f3460;display:flex;flex-direction:column;overflow:hidden;min-height:0;flex-shrink:0;transition:width .25s ease}
+#sidebar.collapsed{width:34px}
+#sidebar .side-h{display:flex;align-items:center;padding:10px 10px;cursor:pointer;user-select:none;-webkit-user-select:none;gap:8px;border-bottom:1px solid #0f3460;flex-shrink:0}
+#sidebar.collapsed .side-h{padding:10px 9px}
+#sidebar .side-arrow{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid #00d9ff;transition:transform .25s ease;flex-shrink:0}
+#sidebar.collapsed .side-arrow{transform:rotate(180deg)}
+#sidebar .side-title{font-size:13px;font-weight:600;color:#00d9ff;white-space:nowrap;overflow:hidden;opacity:1;transition:opacity .15s}
+#sidebar.collapsed .side-title{opacity:0;width:0}
+#sidebar .side-inner{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;opacity:1;transition:opacity .15s}
+#sidebar.collapsed .side-inner{opacity:0;pointer-events:none}
+#tabs{display:flex;background:#0f3460;flex-shrink:0;z-index:2}
+.tab{flex:1;padding:10px;border:none;background:transparent;color:#999;cursor:pointer;font-size:13px;transition:all .2s}
+.tab.active{background:#16213e;color:#00d9ff;border-bottom:2px solid #00d9ff}
+#paramContent{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px;min-height:0}
+#paramContent::-webkit-scrollbar{width:6px}
+#paramContent::-webkit-scrollbar-track{background:transparent}
+#paramContent::-webkit-scrollbar-thumb{background:#2a3a5a;border-radius:3px}
+#paramContent::-webkit-scrollbar-thumb:hover{background:#3a4a6a}
+.panel{display:none;flex:1;overflow:hidden;min-height:0}
+.panel.active{display:flex;flex-direction:column}
+#panel-emitters{padding:12px;overflow-y:auto;overflow-x:hidden}
+#panel-emitters::-webkit-scrollbar{width:6px}
+#panel-emitters::-webkit-scrollbar-track{background:transparent}
+#panel-emitters::-webkit-scrollbar-thumb{background:#2a3a5a;border-radius:3px}
+#panel-emitters::-webkit-scrollbar-thumb:hover{background:#3a4a6a}
+.emitter-item{padding:10px 12px;margin-bottom:4px;background:#0f3460;border-radius:6px;cursor:pointer;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.emitter-item:hover{background:#1a2a4a}
+.emitter-item.selected{border-left:3px solid #00d9ff;background:#1a2a4a}
+.emitter-item .del-btn{color:#f66;cursor:pointer;padding:2px 6px;border-radius:3px;font-size:12px}
+.emitter-item .del-btn:hover{background:#f44;color:#fff}
+.emitter-item .vis-toggle{width:18px;height:18px;border-radius:4px;border:1px solid #2a4a6a;background:#0a1a2a;color:#00d9ff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all .15s}
+.emitter-item .vis-toggle:hover{border-color:#00d9ff}
+.emitter-item .vis-toggle.off{color:#445;background:#0a1a2a;border-color:#234}
+.emitter-type-badge{font-size:10px;padding:1px 5px;border-radius:3px;background:#1a2a4a;color:#6cf;flex-shrink:0}
+.emitter-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* === Collapsible Section === */
+.sec{background:#0f3460;border-radius:8px;margin-bottom:8px;overflow:hidden;border:1px solid rgba(0,217,255,.06);transition:border-color .2s}
+.sec:hover{border-color:rgba(0,217,255,.15)}
+.sec-h{display:flex;align-items:center;padding:10px 14px;cursor:pointer;user-select:none;-webkit-user-select:none;gap:10px}
+.sec-arrow{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid #00d9ff;transition:transform .25s ease;flex-shrink:0}
+.sec-arrow.down{transform:rotate(90deg)}
+.sec-title{font-size:13px;font-weight:600;color:#00d9ff;letter-spacing:.3px;flex:1}
+.sec-body{display:none;padding:0 14px 12px}
+.sec.open > .sec-body{display:block}
+
+/* Optional section (has enable toggle) */
+.sec.opt{border-color:transparent;background:rgba(15,52,96,.3)}
+.sec.opt .sec-h{padding:8px 14px}
+.sec.opt .sec-toggle{flex-shrink:0;width:18px;height:18px;border:2px solid #3a4a6a;border-radius:4px;display:flex;align-items:center;justify-content:center;transition:all .2s;font-size:11px;color:transparent}
+.sec.opt.enabled .sec-toggle{background:#00d9ff;border-color:#00d9ff;color:#0a1020}
+.sec.opt .sec-title{color:#8899aa}
+.sec.opt.enabled .sec-title{color:#00d9ff}
+.sec.opt .sec-body{padding-top:8px}
+
+/* Field row */
+.fld{margin-bottom:8px}
+.fld:last-child{margin-bottom:0}
+.fld-l{font-size:11px;color:#8899aa;margin-bottom:4px;letter-spacing:.2px}
+.fld-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fld-r input[type=number],.fld-r input[type=text]{flex:1;padding:5px 8px;border:1px solid #2a3a5a;background:#0a1020;color:#eef;border-radius:4px;font-size:12px;min-width:0}
+.fld-r input[type=number]{max-width:90px;text-align:center;flex:none}
+.fld-r select{flex:1;padding:5px 8px;border:1px solid #2a3a5a;background:#0a1020;color:#eef;border-radius:4px;font-size:12px;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2300d9ff'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:10px;padding-right:24px}
+.fld-r select option{background:#16213e;color:#eee}
+.fld-r input[type=color]{width:36px;height:28px;padding:1px;border:1px solid #2a3a5a;cursor:pointer;border-radius:4px;background:transparent}
+.fld-r input[type=checkbox]{width:15px;height:15px;accent-color:#00d9ff;cursor:pointer;flex:none}
+.fld-r input:focus,.fld-r select:focus{outline:none;border-color:#00d9ff;box-shadow:0 0 0 2px rgba(0,217,255,.2)}
+.fld-sp{display:inline-flex;gap:4px;flex:1;min-width:0}
+.fld-sp input{flex:1;min-width:0}
+.fld-act{display:flex;gap:4px;flex-shrink:0}
+.fld-act .btn{padding:3px 8px;font-size:10px;border-radius:3px}
+.fld-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.fld-row label{font-size:11px;color:#8899aa;width:70px;flex-shrink:0}
+.fld-row input,.fld-row select{flex:1;padding:5px 8px;border:1px solid #2a3a5a;background:#0a1020;color:#eef;border-radius:4px;font-size:12px;min-width:0}
+.fld-row input[type=number]{max-width:80px;text-align:center;flex:none}
+.fld-row select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2300d9ff'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:10px;padding-right:24px}
+.fld-row select option{background:#16213e;color:#eee}
+.fld-row input:focus,.fld-row select:focus{outline:none;border-color:#00d9ff;box-shadow:0 0 0 2px rgba(0,217,255,.2)}
+/* Hint box for field explanations */
+.fld-hint{font-size:10px;color:#7a8aaa;line-height:1.5;padding:5px 8px;background:rgba(10,10,26,.6);border:1px solid rgba(42,58,90,.5);border-radius:4px;margin-top:2px;border-left:2px solid rgba(0,217,255,.3)}
+.fld-hint.warn{border-left-color:#f0a020;color:#c0a070}
+/* Compact checkbox row for tighter layouts */
+.fld-chk{display:flex;align-items:center;gap:6px;font-size:11px;color:#8899aa;cursor:pointer}
+.fld-chk input[type=checkbox]{width:14px;height:14px;accent-color:#00d9ff;cursor:pointer}
+.fld-chk:hover{color:#00d9ff}
+/* Shape type dropdown - optgroup styling */
+.fld-r select optgroup{background:#0a1020;color:#00d9ff;font-weight:600;font-size:11px}
+.fld-r select optgroup option{background:#0a1020;color:#eef;padding-left:14px}
+#canvasContainer{flex:1;position:relative}
+#threeCanvas{width:100%;height:100%}
+#bottomBar{background:#16213e;padding:6px 20px;border-top:1px solid #0f3460;display:flex;justify-content:space-between;align-items:center}
+#resourceBar{background:#16213e;border-top:1px solid #0f3460;display:flex;flex-direction:column;max-height:160px;transition:max-height .25s ease;overflow:hidden}
+#resourceBar.collapsed{max-height:34px}
+#resourceBar .res-h{display:flex;align-items:center;padding:8px 12px;cursor:pointer;user-select:none;-webkit-user-select:none;gap:8px;flex-shrink:0}
+#resourceBar .res-arrow{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:7px solid #00d9ff;transition:transform .25s ease;flex-shrink:0}
+#resourceBar.collapsed .res-arrow{transform:rotate(180deg)}
+#resourceBar .res-title{font-size:13px;font-weight:600;color:#00d9ff;flex:1}
+#resourceBar .res-inner{flex:1;display:flex;flex-direction:column;overflow:hidden;opacity:1;transition:opacity .15s}
+#resourceBar.collapsed .res-inner{opacity:0;pointer-events:none}
+#resourceBar .res-tab{flex:none;padding:4px 10px;font-size:11px;background:#0f3460;color:#888;border:1px solid #0f3460;border-radius:3px;cursor:pointer}
+#resourceBar .res-tab.active{background:#1a1a2e;color:#00d9ff;border-color:#00d9ff}
+#resourceGridWrap{flex:1;overflow-y:auto;overflow-x:hidden;margin-top:4px}
+#resourceGridWrap::-webkit-scrollbar{width:6px}
+#resourceGridWrap::-webkit-scrollbar-track{background:#0d1526;border-radius:3px}
+#resourceGridWrap::-webkit-scrollbar-thumb{background:#2a3a5a;border-radius:3px}
+#resourceGridWrap::-webkit-scrollbar-thumb:hover{background:#3a4a6a}
+#resourceGrid{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0}
+.res-item{display:flex;flex-direction:column;align-items:center;width:64px;cursor:pointer;border:1px solid transparent;border-radius:4px;padding:3px;transition:border-color .15s}
+.res-item:hover{border-color:#00d9ff;background:#0f3460}
+.res-thumb{width:48px;height:48px;border-radius:4px;border:1px solid #333;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.res-thumb img{width:100%;height:100%;object-fit:cover}
+.res-name{font-size:10px;color:#aaa;margin-top:2px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px}
+.drop-zone{transition:border-color .15s,background .15s}
+.drop-zone.drop-active{border-color:#00d9ff;background:rgba(0,217,255,0.08)}
+.res-item:active{cursor:grabbing}
+.tex-drop-target{transition:border-color .2s,background .2s}
+.tex-drop-target.drop-hover{border-color:#00d9ff!important;background:rgba(0,217,255,.08)!important;border-radius:6px!important}
+.tex-thumb-wrap{display:inline-flex;flex-direction:column;align-items:center;width:80px;height:56px;border:1px solid #333;border-radius:4px;overflow:hidden;background:#0a0a1a;cursor:pointer;transition:border-color .15s}
+.tex-thumb-wrap:hover{border-color:#00d9ff}
+.tex-thumb-img{width:100%;height:40px;object-fit:contain}
+.tex-thumb-name{font-size:9px;color:#888;text-align:center;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:76px}
+.stat{font-size:12px;color:#aaa}
+input[type=file]{display:none}
+.empty-hint{text-align:center;color:#666;padding:40px 20px;font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="topBar">
+<h1>Photon 粒子特效编辑器</h1>
+<button class="btn btn-sec" onclick="document.getElementById('importFile').click()">导入 .fx</button>
+<button class="btn btn-pri" onclick="doExportProject()">导出 .fxproj</button>
+<button class="btn btn-sec" onclick="doExportFX()">导出 .fx</button>
+<button class="btn btn-sec" onclick="resetAll()">重置</button>
+<button class="btn btn-sec" onclick="debugToggle()">调试</button>
+<input type="file" id="importFile" accept=".fx,.fxproj" onchange="importFX(this)">
+</div>
+<div id="mainContent">
+<div id="sidebar">
+<div class="side-h" onclick="toggleSidebar()" title="折叠/展开"><div class="side-arrow"></div><span class="side-title">Photon 编辑器</span><span id="verTag" style="color:#888;font-size:10px;margin-left:4px;opacity:.7">v8</span></div>
+<div class="side-inner">
+<div id="tabs">
+<button class="tab active" onclick="switchTab('emitters',this)">发射器</button>
+<button class="tab" onclick="switchTab('params',this)">参数</button>
+</div>
+<div id="panel-emitters" class="panel active">
+<div style="margin-bottom:10px">
+<div class="sec" id="addEmitterSec">
+  <div class="sec-h" onclick="document.getElementById('addEmitterSec').classList.toggle('open')"><div class="sec-arrow"></div><span class="sec-title">+ 新建发射器</span></div>
+  <div class="sec-body">
+    <button class="btn btn-pri" onclick="addEmitter('particle')" style="width:100%;margin-bottom:4px">+ 新建粒子发射器</button>
+    <button class="btn btn-pri" onclick="addEmitter('beam')" style="width:100%;margin-bottom:4px">+ 新建光束发射器</button>
+    <button class="btn btn-pri" onclick="addEmitter('trail')" style="width:100%">+ 新建拖尾发射器</button>
+  </div>
+</div>
+<script>document.getElementById('addEmitterSec').classList.remove('open');</script>
+</div>
+<div class="gr"><h3>预设库</h3>
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<button class="btn btn-sm btn-sec" onclick="loadPreset('explosion')">爆炸</button>
+<button class="btn btn-sm btn-sec" onclick="loadPreset('smoke')">烟雾</button>
+<button class="btn btn-sm btn-sec" onclick="loadPreset('fire')">火焰</button>
+<button class="btn btn-sm btn-sec" onclick="loadPreset('sparkle')">星光</button>
+<button class="btn btn-sm btn-sec" onclick="loadPreset('beam')">光束</button>
+<button class="btn btn-sm btn-sec" onclick="loadPreset('trail')">拖尾</button>
+</div>
+</div>
+<div id="emitterList"></div>
+</div>
+<div id="panel-params" class="panel">
+<div id="paramContent"></div>
+</div>
+</div>
+</div>
+<div id="canvasContainer"><canvas id="threeCanvas"></canvas></div>
+</div>
+<div id="resourceBar">
+<div class="res-h" onclick="toggleResourceBar()" title="折叠/展开"><div class="res-arrow"></div><span class="res-title">资源</span></div>
+<div class="res-inner">
+<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;padding:4px 12px 0">
+<span style="font-size:12px;color:#888;flex-shrink:0">资源:</span>
+<button class="res-tab active" data-res="material" onclick="switchResTab('material',this)">Material</button>
+<button class="res-tab" data-res="mesh" onclick="switchResTab('mesh',this)">Mesh</button>
+<button class="res-tab" data-res="color" onclick="switchResTab('color',this)">颜色</button>
+<button class="res-tab" data-res="curve" onclick="switchResTab('curve',this)">Curves</button>
+<button class="res-tab" data-res="gradient" onclick="switchResTab('gradient',this)">Gradients</button>
+<button class="res-tab" onclick="document.getElementById('texImport').click()" style="background:#1a3a2a;border-color:#2a5a3a;color:#6f6">+ 导入纹理</button>
+<button class="res-tab" onclick="document.getElementById('resFolderImport').click()" style="background:#1a2a4a;border-color:#3a4a6a;color:#ccc">选择资源文件夹</button>
+<input type="file" id="texImport" accept="image/*" multiple style="display:none" onchange="importTextures(this)">
+<input type="file" id="resFolderImport" webkitdirectory directory style="display:none" onchange="importResourceFolder(this)">
+</div>
+<div id="resourceGridWrap" style="padding:0 12px 4px"><div id="resourceGrid"></div></div>
+</div>
+</div>
+<div id="bottomBar">
+<div style="display:flex;align-items:center;gap:16px">
+<span class="stat">粒子数: <span id="particleCount">0</span></span>
+<span class="stat">帧: <span id="frameCount">0</span></span>
+<span class="stat">FPS: <span id="fpsCount">0</span></span>
+<span class="stat" id="perfStats" style="font-family:monospace;white-space:pre;">ms:-</span>
+</div>
+<div style="display:flex;align-items:center;gap:8px">
+<span class="stat" style="font-size:11px">预览质量:<span id="qualityValue">100</span>%</span>
+<input type="range" id="qualitySlider" min="10" max="100" value="100" step="10" oninput="setPreviewQuality(this.value/100)" style="width:80px;height:4px">
+<input type="range" id="timeSlider" min="0" max="100" value="0" oninput="seekTime(this.value)" style="width:120px;height:4px">
+<button class="btn btn-sm btn-sec" onclick="togglePlay()" id="playBtn">暂停</button>
+<button class="btn btn-sm btn-sec" onclick="restartEmitter()">重启</button>
+<button class="btn btn-sm btn-sec" onclick="screenshot()">截图</button>
+</div>
+</div>
+</div>
+<!-- Modal Dialogs -->
+<div id="curveOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;justify-content:center;align-items:center">
+  <div style="background:#16213e;border:1px solid #00d9ff;border-radius:8px;padding:20px;width:520px;max-height:90vh;overflow:auto">
+    <h3 style="color:#00d9ff;margin:0 0 12px 0">曲线编辑器</h3>
+    <canvas id="curveCanvas" width="460" height="220" style="background:#0a0a1e;border:1px solid #333;border-radius:4px;cursor:crosshair;display:block"></canvas>
+    <div style="display:flex;gap:8px;margin:12px 0 0 0">
+      <div class="row" style="flex:1"><label>下界</label><input type="number" id="curveLower" value="0" step="0.01"></div>
+      <div class="row" style="flex:1"><label>上界</label><input type="number" id="curveUpper" value="1" step="0.01"></div>
+      <div class="row" style="flex-direction:column;align-items:flex-start"><label style="width:auto"><input type="checkbox" id="curveLockCP" checked> 锁定控制点</label></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn btn-sm btn-sec" id="curveResetBtn">重置</button>
+      <button class="btn btn-sm btn-pri" id="curveApplyBtn">应用</button>
+      <button class="btn btn-sm btn-sec" id="curveCloseBtn">关闭</button>
+    </div>
+  </div>
+</div>
+<div id="colorOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;justify-content:center;align-items:center">
+  <div style="background:#16213e;border:1px solid #00d9ff;border-radius:8px;padding:20px;width:300px">
+    <h3 style="color:#00d9ff;margin:0 0 12px 0">颜色编辑器</h3>
+    <input type="color" id="colorPicker" value="#ffffff" style="width:100%;height:40px;border:none;cursor:pointer">
+    <div class="row" style="margin-top:12px"><label>透明度</label><input type="range" id="colorAlphaSlider" min="0" max="100" value="100" style="flex:1"><span id="colorAlphaVal" style="width:40px;text-align:right">100%</span></div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn btn-sm btn-pri" id="colorApplyBtn">应用</button>
+      <button class="btn btn-sm btn-sec" id="colorCloseBtn">关闭</button>
+    </div>
+  </div>
+</div>
+<div id="gradientOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;justify-content:center;align-items:center">
+  <div style="background:#16213e;border:1px solid #00d9ff;border-radius:8px;padding:20px;width:360px;max-height:90vh;overflow:auto">
+    <h3 style="color:#00d9ff;margin:0 0 12px 0">渐变编辑器</h3>
+    <div style="position:relative;height:28px;background:#0a0a1e;border:1px solid #333;border-radius:4px;cursor:crosshair;margin-bottom:2px">
+      <canvas id="gradientRGBCanvas" style="position:absolute;top:0;left:0;width:100%;height:100%;border-radius:4px"></canvas>
+    </div>
+    <div id="gradientRGBTrack" style="position:relative;height:16px;background:#0a0a1e;border:1px solid #333;border-radius:4px;cursor:crosshair;margin-bottom:8px">
+      <canvas id="gradientAlphaCanvas" style="position:absolute;top:0;left:0;width:100%;height:100%;border-radius:4px"></canvas>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+      <input type="color" id="gradientStopColor" value="#ffffff" style="width:60px;height:40px;border:none;cursor:pointer;flex:none">
+      <div style="flex:1"><label style="font-size:11px;color:#8899aa">透明度</label><input type="range" id="gradientStopAlpha" min="0" max="255" value="255" style="width:100%"><span id="gradientStopAlphaVal" style="font-size:11px;color:#8899aa">255</span></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sm btn-sec" id="gradientDeleteBtn">删除</button>
+      <button class="btn btn-sm btn-pri" id="gradientApplyBtn">应用</button>
+      <button class="btn btn-sm btn-sec" id="gradientCloseBtn">关闭</button>
+    </div>
+    <div style="font-size:10px;color:#667;margin-top:8px">双击添加，拖拽移动，右键删除</div>
+  </div>
+</div>
+<div id="presetOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;justify-content:center;align-items:center">
+  <div style="background:#16213e;border:1px solid #00d9ff;border-radius:8px;padding:20px;width:400px;max-height:80vh;overflow:auto">
+    <h3 style="color:#00d9ff;margin:0 0 12px 0">预设</h3>
+    <div id="presetList" style="display:flex;flex-direction:column;gap:4px"></div>
+  </div>
+</div>
+</body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script>
+// Inline OrbitControls (simplified for global THREE)
+(function(THREE){
+  const _changeEvent={type:'change'},_startEvent={type:'start'},_endEvent={type:'end'};
+  class OrbitControls extends THREE.EventDispatcher {
+    constructor(object,domElement){
+      super();
+      this.object=object;this.domElement=domElement;
+      this.domElement.style.touchAction='none';
+      this.enabled=true;this.target=new THREE.Vector3();
+      this.minDistance=0;this.maxDistance=Infinity;
+      this.minZoom=0;this.maxZoom=Infinity;
+      this.minPolarAngle=0;this.maxPolarAngle=Math.PI;
+      this.minAzimuthAngle=-Infinity;this.maxAzimuthAngle=Infinity;
+      this.enableDamping=false;this.dampingFactor=0.05;
+      this.enableZoom=true;this.zoomSpeed=1;
+      this.enableRotate=true;this.rotateSpeed=1;
+      this.enablePan=true;this.panSpeed=1;
+      this.screenSpacePanning=true;this.keyPanSpeed=7;
+      this.autoRotate=false;this.autoRotateSpeed=2;
+      this.keys={LEFT:'ArrowLeft',UP:'ArrowUp',RIGHT:'ArrowRight',BOTTOM:'ArrowDown'};
+      this.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};
+      this.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
+      this.target0=this.target.clone();this.position0=this.object.position.clone();this.zoom0=this.object.zoom;
+      const scope=this;
+      const STATE={NONE:-1,ROTATE:0,DOLLY:1,PAN:2,TOUCH_ROTATE:3,TOUCH_PAN:4,TOUCH_DOLLY_PAN:5,TOUCH_DOLLY_ROTATE:6};
+      let state=STATE.NONE;
+      const EPS=0.000001;
+      const spherical=new THREE.Spherical(),sphericalDelta=new THREE.Spherical();
+      let scale=1;
+      const panOffset=new THREE.Vector3();
+      const rotateStart=new THREE.Vector2(),rotateEnd=new THREE.Vector2(),rotateDelta=new THREE.Vector2();
+      const panStart=new THREE.Vector2(),panEnd=new THREE.Vector2(),panDelta=new THREE.Vector2();
+      const dollyStart=new THREE.Vector2(),dollyEnd=new THREE.Vector2(),dollyDelta=new THREE.Vector2();
+      function getAutoRotationAngle(){return 2*Math.PI/60/60*scope.autoRotateSpeed;}
+      function getZoomScale(){return Math.pow(0.95,scope.zoomSpeed);}
+      function rotateLeft(angle){sphericalDelta.theta-=angle;}
+      function rotateUp(angle){sphericalDelta.phi-=angle;}
+      const panLeft=function(){const v=new THREE.Vector3();return function panLeft(distance,objectMatrix){v.setFromMatrixColumn(objectMatrix,0);v.multiplyScalar(-distance);panOffset.add(v);};}();
+      const panUp=function(){const v=new THREE.Vector3();return function panUp(distance,objectMatrix){if(scope.screenSpacePanning){v.setFromMatrixColumn(objectMatrix,1);}else{v.setFromMatrixColumn(objectMatrix,0);v.crossVectors(scope.object.up,v);}v.multiplyScalar(distance);panOffset.add(v);};}();
+      const pan=function(){const offset=new THREE.Vector3();return function pan(deltaX,deltaY){const element=scope.domElement;if(scope.object.isPerspectiveCamera){const position=scope.object.position;offset.copy(position).sub(scope.target);let targetDistance=offset.length();targetDistance*=Math.tan((scope.object.fov/2)*Math.PI/180.0);panLeft(2*deltaX*targetDistance/element.clientHeight,scope.object.matrix);panUp(2*deltaY*targetDistance/element.clientHeight,scope.object.matrix);}else if(scope.object.isOrthographicCamera){panLeft(deltaX*(scope.object.right-scope.object.left)/scope.object.zoom/element.clientWidth,scope.object.matrix);panUp(deltaY*(scope.object.top-scope.object.bottom)/scope.object.zoom/element.clientHeight,scope.object.matrix);}else{scope.enablePan=false;}};}();
+      function dollyOut(dollyScale){if(scope.object.isPerspectiveCamera||scope.object.isOrthographicCamera){scale/=dollyScale;}else{scope.enableZoom=false;}}
+      function dollyIn(dollyScale){if(scope.object.isPerspectiveCamera||scope.object.isOrthographicCamera){scale*=dollyScale;}else{scope.enableZoom=false;}}
+      function handleMouseDownRotate(event){rotateStart.set(event.clientX,event.clientY);}
+      function handleMouseDownDolly(event){dollyStart.set(event.clientX,event.clientY);}
+      function handleMouseDownPan(event){panStart.set(event.clientX,event.clientY);}
+      function handleMouseMoveRotate(event){rotateEnd.set(event.clientX,event.clientY);rotateDelta.subVectors(rotateEnd,rotateStart).multiplyScalar(scope.rotateSpeed);const element=scope.domElement;rotateLeft(2*Math.PI*rotateDelta.x/element.clientHeight);rotateUp(2*Math.PI*rotateDelta.y/element.clientHeight);rotateStart.copy(rotateEnd);scope.update();}
+      function handleMouseMoveDolly(event){dollyEnd.set(event.clientX,event.clientY);dollyDelta.subVectors(dollyEnd,dollyStart);if(dollyDelta.y>0){dollyOut(getZoomScale());}else if(dollyDelta.y<0){dollyIn(getZoomScale());}dollyStart.copy(dollyEnd);scope.update();}
+      function handleMouseMovePan(event){panEnd.set(event.clientX,event.clientY);panDelta.subVectors(panEnd,panStart).multiplyScalar(scope.panSpeed);pan(panDelta.x,panDelta.y);panStart.copy(panEnd);scope.update();}
+      function handleMouseWheel(event){if(event.deltaY<0){dollyIn(getZoomScale());}else if(event.deltaY>0){dollyOut(getZoomScale());}scope.update();}
+      function onPointerDown(event){if(scope.enabled===false)return;switch(event.pointerType){case'mouse':case'pen':onMouseDown(event);break;}}
+      function onPointerMove(event){if(scope.enabled===false)return;switch(event.pointerType){case'mouse':case'pen':onMouseMove(event);break;}}
+      function onPointerUp(event){if(scope.enabled===false)return;switch(event.pointerType){case'mouse':case'pen':onMouseUp();break;}}
+      function onMouseDown(event){if(scope.enabled===false)return;event.preventDefault();switch(event.button){case 0:switch(scope.mouseButtons.LEFT){case THREE.MOUSE.ROTATE:if(event.ctrlKey||event.metaKey||event.shiftKey){handleMouseDownPan(event);state=STATE.PAN;}else{handleMouseDownRotate(event);state=STATE.ROTATE;}break;case THREE.MOUSE.PAN:if(event.ctrlKey||event.metaKey||event.shiftKey){handleMouseDownRotate(event);state=STATE.ROTATE;}else{handleMouseDownPan(event);state=STATE.PAN;}break;default:state=STATE.NONE;}break;case 1:switch(scope.mouseButtons.MIDDLE){case THREE.MOUSE.DOLLY:handleMouseDownDolly(event);state=STATE.DOLLY;break;default:state=STATE.NONE;}break;case 2:switch(scope.mouseButtons.RIGHT){case THREE.MOUSE.ROTATE:handleMouseDownRotate(event);state=STATE.ROTATE;break;case THREE.MOUSE.PAN:handleMouseDownPan(event);state=STATE.PAN;break;default:state=STATE.NONE;}break;}if(state!==STATE.NONE){scope.domElement.setPointerCapture(event.pointerId);scope.dispatchEvent(_startEvent);}}
+      function onMouseMove(event){if(scope.enabled===false)return;event.preventDefault();switch(state){case STATE.ROTATE:handleMouseMoveRotate(event);break;case STATE.DOLLY:handleMouseMoveDolly(event);break;case STATE.PAN:handleMouseMovePan(event);break;}}
+      function onMouseUp(){if(scope.enabled===false)return;state=STATE.NONE;try{scope.domElement.releasePointerCapture(scope.domElement.pointerId);}catch(e){}scope.dispatchEvent(_endEvent);}
+      function onMouseWheel(event){if(scope.enabled===false||scope.enableZoom===false||(state!==STATE.NONE&&state!==STATE.ROTATE))return;event.preventDefault();scope.dispatchEvent(_startEvent);handleMouseWheel(event);scope.dispatchEvent(_endEvent);}
+      function onContextMenu(event){if(scope.enabled===false)return;event.preventDefault();}
+      scope.domElement.addEventListener('contextmenu',onContextMenu);
+      scope.domElement.addEventListener('pointerdown',onPointerDown);
+      scope.domElement.addEventListener('pointercancel',onPointerUp);
+      scope.domElement.addEventListener('wheel',onMouseWheel,{passive:false});
+      scope.domElement.addEventListener('pointermove',onPointerMove);
+      scope.domElement.addEventListener('pointerup',onPointerUp);
+      this.update=function(){
+        const offset=new THREE.Vector3();
+        const quat=new THREE.Quaternion().setFromUnitVectors(object.up,new THREE.Vector3(0,1,0));
+        const quatInverse=quat.clone().invert();
+        const lastPosition=new THREE.Vector3(),lastQuaternion=new THREE.Quaternion();
+        const twoPI=2*Math.PI;
+        return function update(){
+          const position=scope.object.position;
+          offset.copy(position).sub(scope.target);
+          offset.applyQuaternion(quat);
+          spherical.setFromVector3(offset);
+          if(scope.autoRotate&&state===STATE.NONE){rotateLeft(getAutoRotationAngle());}
+          if(scope.enableDamping){spherical.theta+=sphericalDelta.theta*scope.dampingFactor;spherical.phi+=sphericalDelta.phi*scope.dampingFactor;}else{spherical.theta+=sphericalDelta.theta;spherical.phi+=sphericalDelta.phi;}
+          let min=scope.minAzimuthAngle,max=scope.maxAzimuthAngle;
+          if(isFinite(min)&&isFinite(max)){if(min<-Math.PI)min+=twoPI;else if(min>Math.PI)min-=twoPI;if(max<-Math.PI)max+=twoPI;else if(max>Math.PI)max-=twoPI;if(min<=max){spherical.theta=Math.max(min,Math.min(max,spherical.theta));}else{spherical.theta=(spherical.theta>(min+max)/2)?Math.max(min,spherical.theta):Math.min(max,spherical.theta);}}
+          spherical.phi=Math.max(scope.minPolarAngle,Math.min(scope.maxPolarAngle,spherical.phi));
+          spherical.makeSafe();
+          if(scope.enableDamping===true){scope.target.addScaledVector(panOffset,scope.dampingFactor);}else{scope.target.add(panOffset);}
+          spherical.radius=Math.max(scope.minDistance,Math.min(scope.maxDistance,spherical.radius*scale));
+          offset.setFromSpherical(spherical);
+          offset.applyQuaternion(quatInverse);
+          position.copy(scope.target).add(offset);
+          scope.object.lookAt(scope.target);
+          if(scope.enableDamping===true){sphericalDelta.theta*=(1-scope.dampingFactor);sphericalDelta.phi*=(1-scope.dampingFactor);panOffset.multiplyScalar(1-scope.dampingFactor);}else{sphericalDelta.set(0,0,0);panOffset.set(0,0,0);}
+          scale=1;
+          if(lastPosition.distanceToSquared(scope.object.position)>EPS||8*(1-lastQuaternion.dot(scope.object.quaternion))>EPS){scope.dispatchEvent(_changeEvent);lastPosition.copy(scope.object.position);lastQuaternion.copy(scope.object.quaternion);return true;}
+          return false;
+        };
+      }();
+      this.dispose=function(){scope.domElement.removeEventListener('contextmenu',onContextMenu);scope.domElement.removeEventListener('pointerdown',onPointerDown);scope.domElement.removeEventListener('pointercancel',onPointerUp);scope.domElement.removeEventListener('wheel',onMouseWheel);scope.domElement.removeEventListener('pointermove',onPointerMove);scope.domElement.removeEventListener('pointerup',onPointerUp);};
+    }
+  }
+  THREE.OrbitControls=OrbitControls;
+})(THREE);
+</script>
+<script src="src/nbt.js?_=8"></script>
+<script src="src/math.js?_=8"></script>
+<script src="src/numberfunction.js?_=8"></script>
+<script src="src/shapes.js?_=8"></script>
+<script src="src/settings.js?_=8"></script>
+<script src="src/emitter.js?_=8"></script>
+<script src="src/renderer.js?_=8"></script>
+<script src="src/trail.js?_=8"></script>
+<script src="src/ui.js?_=8"></script>
+<script src="src/textures.js?_=8"></script>
+<script src="src/inline-textures.js?_=8"></script>
+<script src="src/import-export.js?_=8"></script>
+<script>
+function onSidebarResize() {
+  const container = document.getElementById('canvasContainer');
+  if (container && typeof renderer !== 'undefined' && renderer && typeof camera !== 'undefined' && camera) {
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    if (typeof _bloomRT !== 'undefined' && _bloomRT) _bloomRT.setSize(container.clientWidth, container.clientHeight);
+    if (typeof _depthRT !== 'undefined' && _depthRT) _depthRT.setSize(container.clientWidth, container.clientHeight);
+  }
+}
+let _sidebarAnimating = false;
+let _resourceBarAnimating = false;
+function toggleSidebar() {
+  if (_sidebarAnimating) return;
+  _sidebarAnimating = true;
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('collapsed');
+  void sb.offsetWidth; // force reflow to ensure transition runs
+  setTimeout(() => {
+    _sidebarAnimating = false;
+    onSidebarResize();
+  }, 260);
+}
+function toggleResourceBar() {
+  if (_resourceBarAnimating) return;
+  _resourceBarAnimating = true;
+  const rb = document.getElementById('resourceBar');
+  rb.classList.toggle('collapsed');
+  void rb.offsetWidth; // force reflow to ensure transition runs
+  setTimeout(() => {
+    _resourceBarAnimating = false;
+    onSidebarResize();
+  }, 260);
+}
+
+// ====== Three.js scene setup ======
+const scene = new THREE.Scene();
+// Match native Photon editor preview background (black)
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(5, 5, 5);
+camera.lookAt(0, 0, 0);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('threeCanvas'), antialias: false });
+renderer.setSize(document.getElementById('canvasContainer').clientWidth, document.getElementById('canvasContainer').clientHeight);
+renderer.setPixelRatio(1.0);
+renderer.info.autoReset = false;
+// Native Photon applies tone mapping inside its bloom composite shader
+// (Jodie-Reinhard), not on the renderer, so leave the renderer at default.
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+// Depth texture for soft particles (fade when particles intersect opaque geometry)
+let _depthRT = null;
+let _depthTexture = null;
+try {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  _depthTexture = new THREE.DepthTexture(size.width, size.height);
+  _depthTexture.type = THREE.UnsignedShortType;
+  _depthRT = new THREE.WebGLRenderTarget(size.width, size.height, {
+    depthTexture: _depthTexture,
+    depthBuffer: true,
+    stencilBuffer: false
+  });
+} catch (e) {
+  console.warn('[Depth] soft particle depth texture not supported', e);
+}
+// Soft particles disabled in editor preview: avoids an extra full-scene depth render per frame.
+_depthRT = null;
+_depthTexture = null;
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+
+// Checkered floor (medium-brightness to avoid overexposure)
+function createCheckerTexture(size, squares) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const step = size / squares;
+  for (let y = 0; y < squares; y++) {
+    for (let x = 0; x < squares; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#cccccc' : '#888888';
+      ctx.fillRect(x * step, y * step, step, step);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+const floorTex = createCheckerTexture(512, 4);
+const floorGeo = new THREE.PlaneGeometry(40, 40);
+const floorMat = new THREE.MeshStandardMaterial({
+  map: floorTex,
+  roughness: 0.9,
+  metalness: 0.0,
+  color: 0xbbbbbb
+});
+floorMat.map.repeat.set(4, 4);
+// Checkered floor / grid / axes are hidden by default to focus on particle rendering.
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.02;
+floor.receiveShadow = true;
+floor.visible = false;
+scene.add(floor);
+_sceneFloor = floor;
+
+// Grid helper (kept hidden; native preview shows checkered floor, not a grid)
+const gridHelper = new THREE.GridHelper(20, 20, 0x555555, 0x333333);
+gridHelper.position.y = 0;
+gridHelper.visible = false;
+scene.add(gridHelper);
+_sceneGrid = gridHelper;
+const axesHelper = new THREE.AxesHelper(2);
+axesHelper.visible = false;
+scene.add(axesHelper);
+_sceneAxes = [axesHelper];
+
+// Lights
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+dirLight.position.set(5, 10, 5);
+scene.add(dirLight);
+
+// Init bloom pipeline
+initBloom();
+
+// Init
+initBuiltinTextures().then(() => console.log('[Init] Builtin textures loaded')); // 预加载内置纹理
+scanBuiltinResources();
+preloadBuiltinTextures();
+addEmitter('particle');
+selectEmitter(0);
+updateEmitterList();
+buildUI();
+initCurveEditor();
+initColorEditor();
+
+// Start animation loop (defined in renderer.js)
+requestAnimationFrame(animate);
+updateFPS();
+
+// Controls update
+function updateControls() {
+  controls.update();
+  requestAnimationFrame(updateControls);
+}
+updateControls();
+
+// Resize handler
+window.addEventListener('resize', () => onSidebarResize());
+
+// Seek time
+function seekTime(val) {
+  app.age = val;
+  emitterParticles.clear();
+  trailData.clear();
+  trailEmitterData.clear();
+}
+
+// Export helpers - delegates to module functions in import-export.js
+function doExportProject() {
+  exportProject();
+}
+function doExportFX() {
+  exportFX();
+}
+</script>
+</html>
