@@ -2409,10 +2409,13 @@ function updateEmitterList() {
     const div = document.createElement('div');
     div.className = 'emitter-item' + (i === app.selectedIdx ? ' selected' : '');
     const visible = em.visible !== false;
-    div.innerHTML = `<span class="vis-toggle ${visible?'':'off'}" title="${visible?'隐藏':'显示'}">${visible?'👁':'—'}</span><span class="emitter-type-badge">${em.type}</span><span class="emitter-name">${em.name}</span>`;
+    div.innerHTML = `<span class="vis-toggle ${visible?'':'off'}" title="${visible?'隐藏':'显示'}">${visible?'👁':'—'}</span><span class="emitter-type-badge">${em.type}</span><span class="emitter-name">${em.name}</span><span class="del-btn" title="删除发射器">✕</span>`;
     // visibility toggle
     const toggle = div.querySelector('.vis-toggle');
     toggle.onclick = (e) => { e.stopPropagation(); em.visible = !visible; updateEmitterList(); };
+    // delete button
+    const del = div.querySelector('.del-btn');
+    del.onclick = (e) => { e.stopPropagation(); if (confirm('确定删除发射器「' + em.name + '」？')) removeEmitter(i); };
     div.onclick = () => { selectEmitter(i); };
     div.ondblclick = () => { renameEmitter(i); };
     list.appendChild(div);
@@ -2458,41 +2461,6 @@ function updateTransformPanel() {
   // Transform is now rendered inside buildParticleProperties as a section
 }
 
-// ====== 预设系统 ======
-function showPresets() {
-  const overlay = document.getElementById('presetOverlay');
-  if (!overlay) return;
-  overlay.style.display = 'flex';
-  const list = document.getElementById('presetList');
-  if (!list) return;
-  list.innerHTML = '';
-  for (const [name, preset] of Object.entries(PRESETS)) {
-    const div = document.createElement('div');
-    div.className = 'preset-item';
-    div.textContent = name;
-    div.onclick = () => {
-      const em = preset();
-      app.emitters.push(em);
-      app.selectedIdx = app.emitters.length - 1;
-      updateEmitterList();
-      updatePropertiesPanel();
-      updateTransformPanel();
-      overlay.style.display = 'none';
-    };
-    list.appendChild(div);
-  }
-}
-
-// ====== 预设 ======
-const PRESETS = {
-  '基础粒子': () => { const em = createEmitterData('particle'); em.name = '基础粒子'; return em; },
-  '火焰': () => { const em = createEmitterData('particle'); em.name = '火焰'; em.config.shape.shape.type = 'point'; em.config.startSpeed.number = 0.5; em.config.startLifetime.number = 40; return em; },
-  '烟雾': () => { const em = createEmitterData('particle'); em.name = '烟雾'; em.config.shape.shape.type = 'circle'; em.config.shape.shape.radius = 0.5; em.config.startLifetime.number = 80; em.config.startSpeed.number = 0.3; return em; },
-  '火花': () => { const em = createEmitterData('particle'); em.name = '火花'; em.config.shape.shape.type = 'sphere'; em.config.shape.shape.radius = 0.2; em.config.startSpeed.number = 2; em.config.startLifetime.number = 20; return em; },
-  '光束': () => { const em = createEmitterData('beam'); em.name = '光束'; return em; },
-  '拖尾': () => { const em = createEmitterData('trail'); em.name = '拖尾'; return em; },
-};
-
 // ====== Perlin noise for UI (noise remap curve editor) ======
 let _perlinInstance = null;
 function _seedPerlin(seed) { _perlinInstance = new PerlinNoise(seed); }
@@ -2537,32 +2505,6 @@ function switchTab(tabName, btn) {
   if (btn) btn.classList.add('active');
   const panel = document.getElementById('panel-' + tabName);
   if (panel) panel.classList.add('active');
-}
-
-function loadPreset(name) {
-  const presetMap = {
-    'explosion': { name:'爆炸', duration:30, looping:false, maxParticles:500, shape:'sphere' },
-    'smoke': { name:'烟雾', duration:200, looping:true, maxParticles:300, shape:'cone' },
-    'fire': { name:'火焰', duration:100, looping:true, maxParticles:200, shape:'cone' },
-    'sparkle': { name:'星光', duration:60, looping:true, maxParticles:100, shape:'sphere' },
-    'beam': { type:'beam', name:'光束' },
-    'trail': { type:'trail', name:'拖尾' }
-  };
-  const p = presetMap[name];
-  if (!p) return;
-  const em = createEmitterData(p.type || 'particle');
-  em.name = p.name;
-  if (p.duration) em.config.duration = p.duration;
-  if (p.looping !== undefined) em.config.looping = p.looping;
-  if (p.maxParticles) em.config.maxParticles = p.maxParticles;
-  if (p.shape) em.config.shape.shape.type = p.shape;
-  app.emitters.push(em);
-  app.selectedIdx = app.emitters.length - 1;
-  app.age = 0;
-  emitterParticles.clear();
-  if (typeof orphanedTrails !== 'undefined') orphanedTrails.clear();
-  updateEmitterList();
-  updatePropertiesPanel();
 }
 
 function togglePlay() {

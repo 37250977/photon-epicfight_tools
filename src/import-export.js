@@ -657,7 +657,7 @@ async function importFX(input) {
                   // Update data if imported data is non-empty
                   if (texData && texData.length > 10) existing.data = texData;
                   if (name) existing.name = name;
-                } else {
+                } else if (texData && texData.length > 10) {
                   appResources.textures.push({ name: name, data: texData, path: texPath });
                 }
               }
@@ -677,7 +677,7 @@ async function importFX(input) {
                 if (existing) {
                   if (data && data.length > 10) existing.data = data;
                   if (name) existing.name = name;
-                } else {
+                } else if (data && data.length > 10) {
                   appResources.textures.push({ name: name, data: data, path: effectivePath });
                 }
               }
