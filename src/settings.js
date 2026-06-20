@@ -301,9 +301,8 @@ class MaterialSetting {
     this.depthTest = true;
     this.depthMask = false;
     this.material = {
-      _type: 'TextureMaterial',
-      // Java default is a ResourceLocation("textures/particle/glow.png") which defaults to minecraft: namespace
-      texture: 'textures/particle/glow.png',
+      _type: 'CustomShaderMaterial',
+      shader: 'photon:circle',
       discardThreshold: 0.01
     };
   }
